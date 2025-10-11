@@ -1,0 +1,58 @@
+{
+  "reminders": [
+    {
+      "id": "stand-up",
+      "name": "Stand Up",
+      "message": "Time to stand up and stretch!",
+      "interval_minutes": 30,
+      "enabled": true,
+      "notifications": {
+        "popup": true,
+        "sound": true,
+        "waybar": true,
+        "popup_duration": 5000,
+        "persistent": false
+      },
+      "sound_file": "gentle-bell.wav",
+      "icon": "🚶"
+    },
+    {
+      "id": "drink-water",
+      "name": "Drink Water",
+      "message": "Remember to drink some water!",
+      "interval_minutes": 45,
+      "enabled": true,
+      "notifications": {
+        "popup": true,
+        "sound": false,
+        "waybar": true,
+        "popup_duration": 5000,
+        "persistent": false
+      },
+      "sound_file": "water-drop.wav",
+      "icon": "💧"
+    },
+    {
+      "id": "eye-break",
+      "name": "Eye Break",
+      "message": "Look away from the screen for 20 seconds",
+      "interval_minutes": 20,
+      "enabled": false,
+      "notifications": {
+        "popup": true,
+        "sound": false,
+        "waybar": false,
+        "popup_duration": 5000,
+        "persistent": false
+      },
+      "sound_file": "",
+      "icon": "👁️"
+    }
+  ],
+  "settings": {
+    "sound_volume": 0.5,
+    "popup_duration": 5000,
+    "waybar_update_interval": 1,
+    "hypr_default_duration": 5000
+  }
+}

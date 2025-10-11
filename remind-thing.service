@@ -1,0 +1,16 @@
+[Unit]
+Description=Personal Reminder Daemon
+After=graphical-session.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/share/remind-thing
+ExecStart=/usr/bin/python3 %h/.local/share/remind-thing/src/reminder_daemon.py
+Restart=on-failure
+RestartSec=5
+Environment=XDG_RUNTIME_DIR=%t
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=%t/bus
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+
+[Install]
+WantedBy=default.target
