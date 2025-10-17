@@ -6,7 +6,7 @@ import sys
 import os
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Dict, Any, List
+from typing import Dict, Any
 
 
 from config_manager import ConfigManager
@@ -17,7 +17,7 @@ class ReminderDaemon:
         self.config_manager = ConfigManager()
         self.notification_manager = NotificationManager(self.config_manager)
         self.running = False
-        self.threads = []
+        self.reminder_threads = {}
         self.next_triggers = {}
         self.lock_file = Path("/tmp/remind-thing.lock")
         
@@ -65,9 +65,7 @@ class ReminderDaemon:
     def stop(self):
         print("Stopping reminder daemon...")
         self.running = False
-        for thread in self.threads:
-            if thread.is_alive():
-                thread.join(timeout=1)
+        self._stop_all_threads()
         self.notification_manager.clear_waybar()
         if self.lock_file.exists():
             self.lock_file.unlink()
@@ -80,49 +78,69 @@ class ReminderDaemon:
     def _start_reminder_threads(self):
         reminders = self.config_manager.get_reminders()
 
-        # Stop existing threads
-        for thread in self.threads:
-            if thread.is_alive():
-                thread.stop()
-
-        self.threads.clear()
-        self.next_triggers.clear()
+        self._stop_all_threads()
 
         # Start new threads for enabled reminders
         for reminder in reminders:
             if reminder.get("enabled", True):
+                stop_event = threading.Event()
                 thread = threading.Thread(
                     target=self._reminder_loop,
-                    args=(reminder,),
+                    args=(reminder, stop_event),
                     daemon=True
                 )
                 thread.start()
-                self.threads.append(thread)
+                self.reminder_threads[reminder["id"]] = {
+                    "thread": thread,
+                    "stop_event": stop_event,
+                }
 
-    def _reminder_loop(self, reminder: Dict[str, Any]):
+    def _stop_all_threads(self):
+        for thread_info in self.reminder_threads.values():
+            thread_info["stop_event"].set()
+
+        for thread_info in self.reminder_threads.values():
+            thread = thread_info["thread"]
+            if thread.is_alive():
+                thread.join(timeout=1)
+
+        self.reminder_threads.clear()
+        self.next_triggers.clear()
+
+    def _reminder_loop(self, reminder: Dict[str, Any], stop_event: threading.Event):
         interval = reminder.get("interval_minutes", 30) * 60  # Convert to seconds
         last_trigger = datetime.now()
 
-        while self.running:
-            try:
-                # Calculate next trigger time
-                next_trigger = last_trigger + timedelta(seconds=interval)
-                self.next_triggers[reminder["id"]] = next_trigger
+        try:
+            while self.running and not stop_event.is_set():
+                try:
+                    # Calculate next trigger time
+                    next_trigger = last_trigger + timedelta(seconds=interval)
+                    self.next_triggers[reminder["id"]] = next_trigger
 
-                # Sleep until next trigger
-                sleep_time = (next_trigger - datetime.now()).total_seconds()
-                if sleep_time > 0:
-                    time.sleep(min(sleep_time, 60))  # Don't sleep too long to allow for shutdown
+                    # Sleep until next trigger
+                    while self.running and not stop_event.is_set():
+                        sleep_time = (next_trigger - datetime.now()).total_seconds()
+                        if sleep_time <= 0:
+                            break
 
-                # Check if it's time to trigger
-                if datetime.now() >= next_trigger and self.running:
+                        wait_time = min(sleep_time, 60)  # wake at least every minute
+                        if stop_event.wait(wait_time):
+                            return
+
+                    if not self.running or stop_event.is_set():
+                        break
+
                     print(f"Triggering reminder: {reminder['name']}")
                     self.notification_manager.send_notification(reminder)
                     last_trigger = datetime.now()
 
-            except Exception as e:
-                print(f"Error in reminder loop for {reminder['name']}: {e}")
-                time.sleep(60)  # Wait a minute before retrying
+                except Exception as e:
+                    print(f"Error in reminder loop for {reminder['name']}: {e}")
+                    if stop_event.wait(60):
+                        return
+        finally:
+            self.next_triggers.pop(reminder["id"], None)
 
     def _check_reminder_changes(self):
         # This is a simple way to detect config changes
@@ -132,7 +150,7 @@ class ReminderDaemon:
             enabled_reminder_ids = {r["id"] for r in current_reminders.values() if r.get("enabled", True)}
 
             # Check if we need to restart threads
-            if set(self.next_triggers.keys()) != enabled_reminder_ids:
+            if set(self.reminder_threads.keys()) != enabled_reminder_ids:
                 print("Reminder configuration changed, restarting threads...")
                 self._start_reminder_threads()
 
