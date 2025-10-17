@@ -46,7 +46,7 @@ PYTHON_BIN="/usr/bin/python3"
 if [ -x "$VENV_PY" ]; then
     PYTHON_BIN="$VENV_PY"
 fi
-exec "$PYTHON_BIN" "$APP_DIR/src/tui_app.py" "$@"
+exec "$PYTHON_BIN" "$APP_DIR/src/remind_cli.py" "$@"
 EOF
 
 # Daemon control script
@@ -185,7 +185,7 @@ if command -v uv &> /dev/null; then
 
     {
         echo "#!/bin/bash"
-        echo "\"$INSTALL_DIR/.venv/bin/python\" \"$INSTALL_DIR/src/tui_app.py\" \"\$@\""
+        echo "\"$INSTALL_DIR/.venv/bin/python\" \"$INSTALL_DIR/src/remind_cli.py\" \"\$@\""
     } > "$BIN_DIR/remind-thing"
 
     chmod +x "$BIN_DIR/remind-thing"

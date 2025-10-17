@@ -66,3 +66,25 @@ class ConfigManager:
         config = self.load_config()
         config["reminders"].append(reminder)
         self.save_config(config)
+
+    def delete_reminder(self, reminder_id: str) -> bool:
+        config = self.load_config()
+        reminders = config.get("reminders", [])
+        new_reminders = [rem for rem in reminders if rem.get("id") != reminder_id]
+
+        if len(new_reminders) == len(reminders):
+            return False
+
+        config["reminders"] = new_reminders
+        self.save_config(config)
+        return True
+
+    def clear_reminders(self) -> int:
+        config = self.load_config()
+        reminders = config.get("reminders", [])
+        if not reminders:
+            return 0
+
+        config["reminders"] = []
+        self.save_config(config)
+        return len(reminders)
