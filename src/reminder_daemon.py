@@ -18,6 +18,7 @@ class ReminderDaemon:
         self.notification_manager = NotificationManager(self.config_manager)
         self.running = False
         self.reminder_threads = {}
+        self.active_reminder_configs = {}
         self.next_triggers = {}
         self.lock_file = Path("/tmp/remind-thing.lock")
         
@@ -94,6 +95,7 @@ class ReminderDaemon:
                     "thread": thread,
                     "stop_event": stop_event,
                 }
+                self.active_reminder_configs[reminder["id"]] = self._reminder_signature(reminder)
 
     def _stop_all_threads(self):
         for thread_info in self.reminder_threads.values():
@@ -106,6 +108,7 @@ class ReminderDaemon:
 
         self.reminder_threads.clear()
         self.next_triggers.clear()
+        self.active_reminder_configs.clear()
 
     def _reminder_loop(self, reminder: Dict[str, Any], stop_event: threading.Event):
         interval = reminder.get("interval_minutes", 30) * 60  # Convert to seconds
@@ -141,6 +144,26 @@ class ReminderDaemon:
                         return
         finally:
             self.next_triggers.pop(reminder["id"], None)
+            self.active_reminder_configs.pop(reminder["id"], None)
+
+    def _reminder_signature(self, reminder: Dict[str, Any]):
+        notifications = reminder.get("notifications", {})
+        return (
+            reminder.get("name"),
+            reminder.get("message"),
+            reminder.get("interval_minutes"),
+            reminder.get("enabled", True),
+            reminder.get("sound_file"),
+            reminder.get("icon"),
+            self._freeze_value(notifications),
+        )
+
+    def _freeze_value(self, value):
+        if isinstance(value, dict):
+            return tuple(sorted((key, self._freeze_value(val)) for key, val in value.items()))
+        if isinstance(value, list):
+            return tuple(self._freeze_value(item) for item in value)
+        return value
 
     def _check_reminder_changes(self):
         # This is a simple way to detect config changes
@@ -150,7 +173,21 @@ class ReminderDaemon:
             enabled_reminder_ids = {r["id"] for r in current_reminders.values() if r.get("enabled", True)}
 
             # Check if we need to restart threads
-            if set(self.reminder_threads.keys()) != enabled_reminder_ids:
+            signatures = {
+                reminder_id: self._reminder_signature(reminder)
+                for reminder_id, reminder in current_reminders.items()
+                if reminder.get("enabled", True)
+            }
+
+            needs_restart = (
+                set(self.reminder_threads.keys()) != enabled_reminder_ids
+                or any(
+                    self.active_reminder_configs.get(reminder_id) != signature
+                    for reminder_id, signature in signatures.items()
+                )
+            )
+
+            if needs_restart:
                 print("Reminder configuration changed, restarting threads...")
                 self._start_reminder_threads()
 
